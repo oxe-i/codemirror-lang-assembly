@@ -87,6 +87,25 @@ The package has four entry points:
   - Folding of `%macro`, `%rep`, `%if`, `struc` and `istruc` blocks, and of a
     function's body under its label.
   - Indentation with labels at the margin and instructions one unit in.
+  - Documentation, in the completion list's side panel and in a hover on the
+    mnemonic: a summary, the operand forms (`r/mN, rN  (N = 8, 16, 32, 64)`)
+    and the flags it changes.
+  - Hovers on registers (`edi` is part of `rdi / edi / di / dil`, holds the
+    1st integer argument, and writing it zeroes the upper half of `rdi`), on
+    numbers and character constants (`0x41` is `65 · 0b0100_0001 · 'A'`).
+  - The macros of the track's `debug.mac` (`debugd64`, `debugs`,
+    `debug_flag`, ...), with their documentation, once the file has
+    `%include "debug.mac"`.
+
+  `x86_64Assembly({docs: false})` leaves the documentation and hovers out.
+
+  The instruction documentation is about 100 KB (13 KB compressed). It is not
+  in the main bundle: it is the package's second entry point,
+  `@exercism/codemirror-lang-assembly/x86-64-instructions`, imported when the
+  editor first gets focus. A bundler that splits code, as esbuild does on the
+  Exercism website, gives it a chunk of its own. The operand forms are
+  generated from NASM's instruction table by `tools/x86-index/build.mjs`; the
+  summaries are written for this package in `tools/x86-index/descriptions.mjs`.
 
 - `arm64Assembly()` is the support for AArch64 in GNU assembler syntax, as
   used on Exercism's ARM64 Assembly track. It offers:

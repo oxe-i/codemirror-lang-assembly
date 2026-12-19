@@ -1,4 +1,5 @@
 import {syntaxTree} from "@codemirror/language"
+import {EditorState} from "@codemirror/state"
 import {Completion, CompletionContext, CompletionResult, CompletionSource} from "@codemirror/autocomplete"
 import {LabelStyle, namesInScope} from "./locals.js"
 
@@ -23,6 +24,9 @@ export interface CompletionVocabulary {
   relocations?: Iterable<string>
   /** Snippets, offered where a statement starts. */
   snippets?: readonly Completion[]
+  /** More words offered where a statement starts, that depend on the file,
+   * such as the macros of a file it includes. */
+  extraStatements?: (state: EditorState) => readonly Completion[]
   /** How the assembler scopes labels. The default is `"nasm"`. */
   labels?: LabelStyle
 }
@@ -118,7 +122,8 @@ export function assemblyCompletionSource(vocabulary: CompletionVocabulary): Comp
       const macros = names
         .filter((name) => name.type == "macro")
         .map((name) => ({label: name.name, type: "function"}))
-      return result([...statement, ...macros])
+      const extra = vocabulary.extraStatements?.(state) ?? []
+      return result([...statement, ...macros, ...extra])
     }
 
     const declared = names

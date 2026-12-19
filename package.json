@@ -20,8 +20,11 @@
   "type": "module",
   "main": "dist/index.cjs",
   "exports": {
-    "import": "./dist/index.js",
-    "require": "./dist/index.cjs"
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./x86-64-instructions": "./dist/x86-64-instructions.js"
   },
   "module": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -31,7 +34,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "rm -rf dist && lezer-generator src/assembly.grammar -o src/parser.js && cm-buildhelper src/index.ts",
+    "build": "rm -rf dist && lezer-generator src/assembly.grammar -o src/parser.js && cm-buildhelper src/index.ts && cp src/data/x86-64-instructions.js dist/ && cp src/data/NOTICE dist/NOTICE-NASM",
     "build-debug": "lezer-generator src/assembly.grammar --names -o src/parser.js && cm-buildhelper src/index.ts",
     "prepare": "npm run build",
     "test": "npm run build && node --test \"test/*.test.ts\"",
@@ -40,13 +43,14 @@
   "dependencies": {
     "@codemirror/autocomplete": "^6.0.0",
     "@codemirror/language": "^6.0.0",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
     "@lezer/common": "^1.0.0",
     "@lezer/highlight": "^1.0.0",
     "@lezer/lr": "^1.0.0"
   },
   "devDependencies": {
     "@codemirror/buildhelper": "^1.0.2",
-    "@codemirror/state": "^6.7.1",
     "@lezer/generator": "^1.7.0",
     "typescript": "^5.6.0"
   },

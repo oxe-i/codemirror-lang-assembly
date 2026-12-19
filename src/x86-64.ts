@@ -1,9 +1,10 @@
 import {LanguageSupport} from "@codemirror/language"
-import {snippetCompletion as snip} from "@codemirror/autocomplete"
+import {CompletionSource, snippetCompletion as snip} from "@codemirror/autocomplete"
 import {assemblyLanguage} from "./assembly.js"
 import {assemblyCompletionSource} from "./complete.js"
 import {assemblyLayout} from "./layout.js"
 import {MNEMONICS} from "./x86-64-mnemonics.js"
+import {debugMacroCompletions, documentInstructions, prefetchInstructionIndex, docTheme, x86_64Hover} from "./x86-64-docs.js"
 import {
   DATA_DIRECTIVES,
   DIRECTIVES,
@@ -50,6 +51,11 @@ export const snippets = [
     detail: "and jump",
     type: "keyword"
   }),
+  snip("%ifidn __OUTPUT_FORMAT__,elf64\nsection .note.GNU-stack noalloc noexec nowrite progbits\n%endif", {
+    label: "section .note.GNU-stack",
+    detail: "marks the stack non-executable",
+    type: "keyword"
+  }),
   snip("%macro ${name} ${1}\n\t${}\n%endmacro", {
     label: "%macro",
     detail: "block",
@@ -62,11 +68,7 @@ export const snippets = [
   })
 ]
 
-/// Completion for x86-64 NASM. Where a statement starts it offers the x86-64
-/// mnemonics, NASM's directives, the macros declared in the file and the
-/// snippets. In an operand it offers the registers, the size keywords and the
-/// labels and constants declared in the file.
-export const x86_64Completion = assemblyCompletionSource({
+const plainCompletion = assemblyCompletionSource({
   mnemonics: MNEMONICS,
   directives: DIRECTIVES,
   preprocessor: PREPROCESSOR,
@@ -75,8 +77,21 @@ export const x86_64Completion = assemblyCompletionSource({
   operandDirectives: [...DATA_DIRECTIVES, "times"],
   sections: SECTIONS,
   prefixes: PREFIXES,
-  snippets
+  snippets,
+  extraStatements: debugMacroCompletions
 })
+
+/// Completion for x86-64 NASM. Where a statement starts it offers the x86-64
+/// mnemonics, NASM's directives, the macros declared in the file, the macros
+/// of debug.mac once the file includes it, and the snippets. In an operand it
+/// offers the registers, the size keywords and the labels and constants
+/// declared in the file. A mnemonic's panel shows its summary, operand forms
+/// and the flags it changes.
+export const x86_64Completion: CompletionSource = (context) => {
+  const result = plainCompletion(context)
+  if (!result || result instanceof Promise) return result
+  return {...result, options: documentInstructions(result.options, MNEMONICS)}
+}
 
 /// Folding and indentation for NASM's blocks, and for a function's body under
 /// its label.
@@ -92,15 +107,18 @@ export const x86_64Layout = assemblyLayout({
 })
 
 /// x86-64 assembly support for NASM, as used on Exercism's x86-64 Assembly
-/// track.
-export function x86_64Assembly() {
+/// track. Pass `{docs: false}` to leave out the hovers and the documentation
+/// in the completion list, and with them the instruction index.
+export function x86_64Assembly(config: {docs?: boolean} = {}) {
+  const docs = config.docs ?? true
   return new LanguageSupport(x86_64AssemblyLanguage, [
     x86_64AssemblyLanguage.data.of({
-      autocomplete: x86_64Completion,
+      autocomplete: docs ? x86_64Completion : plainCompletion,
       // Typing the colon of a label or the end of a block moves it back to
       // the margin of its block.
       indentOnInput: /^\s*(%end\w*|%else|%elif\w*|endstruc|iend|(%%|\.)?[\w$?@.]+:)$/i
     }),
-    x86_64Layout
+    x86_64Layout,
+    docs ? [x86_64Hover(), prefetchInstructionIndex, docTheme] : []
   ])
 }
