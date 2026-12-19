@@ -24,3 +24,11 @@ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+
+---
+
+The flags lines in x86-64-instructions.js are derived from the data files of
+Intel XED (https://github.com/intelxed/xed), Copyright (c) Intel Corporation,
+licensed under the Apache License, Version 2.0 (see LICENSE-XED). They were
+extracted by tools/x86-index/xed.mjs into tools/x86-index/xed-flags.json and
+summarised; no XED source code is included.

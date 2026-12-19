@@ -35,20 +35,32 @@ function docAt(doc: string) {
 
 test("the instruction index loads through the package's own entry point", async () => {
   const index = await loadInstructionIndex()
-  const [summary, flags, forms] = index.add
-  assert.match(summary, /Add the source/)
-  assert.match(flags, /CF/)
+  const [effect, note, flags, forms] = index.add
+  assert.equal(effect, "dest = dest + src")
+  assert.equal(note, "")
+  assert.equal(flags, "writes OF SF ZF AF PF CF")
   assert.ok(forms.split("\n").includes("r/mN, rN  (N = 8, 16, 32, 64)"))
   assert.ok(forms.split("\n").includes("r/mN, imm32  (N = 32, 64)"))
-  assert.deepEqual(index.jne[2], "label")
-  assert.deepEqual(index.ret[2].split("\n"), ["(no operands)", "imm"])
+  assert.equal(index.jne[3], "label")
+  assert.deepEqual(index.ret[3].split("\n"), ["(no operands)", "imm"])
+  assert.deepEqual(index.cmova.slice(0, 3), [
+    "if CF = 0 and ZF = 0: dest = src",
+    "After cmp a, b: moves when a > b (unsigned). A memory source is read even when nothing moves.",
+    "reads ZF CF; changes none"
+  ])
 })
 
-test("every mnemonic offered by completion has a summary", async () => {
+test("x87 and AVX-512 are left out of the index", async () => {
   const index = await loadInstructionIndex()
-  const result = complete("    |")!
-  for (const option of result.options) {
-    if (option.type == "keyword" && option.info) assert.ok(index[option.label]?.[0], option.label)
+  for (const name of ["fld", "faddp", "fwait", "kmovw", "vpternlogd", "vmovdqu8"]) assert.ok(!(name in index), name)
+  assert.ok(!index.vpaddd[3].includes("zmm"))
+})
+
+test("every documented mnemonic has an effect and a flags line", async () => {
+  const index = await loadInstructionIndex()
+  for (const [name, [effect, , flags]] of Object.entries(index)) {
+    assert.ok(effect, name)
+    assert.ok(flags, name)
   }
 })
 

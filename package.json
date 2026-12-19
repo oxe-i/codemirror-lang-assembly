@@ -34,7 +34,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "rm -rf dist && lezer-generator src/assembly.grammar -o src/parser.js && cm-buildhelper src/index.ts && cp src/data/x86-64-instructions.js dist/ && cp src/data/NOTICE dist/NOTICE-NASM",
+    "build": "rm -rf dist && lezer-generator src/assembly.grammar -o src/parser.js && cm-buildhelper src/index.ts && cp src/data/x86-64-instructions.js dist/ && cp src/data/NOTICE dist/NOTICE-data && cp src/data/LICENSE-XED dist/LICENSE-XED",
     "build-debug": "lezer-generator src/assembly.grammar --names -o src/parser.js && cm-buildhelper src/index.ts",
     "prepare": "npm run build",
     "test": "npm run build && node --test \"test/*.test.ts\"",

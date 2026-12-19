@@ -2,6 +2,6 @@
 // loads only when needed. src/data/x86-64-instructions.js is copied to
 // dist/ by the build.
 declare module "@exercism/codemirror-lang-assembly/x86-64-instructions" {
-  const index: Record<string, readonly [summary: string, flags: string, forms: string]>
+  const index: Record<string, readonly [effect: string, note: string, flags: string, forms: string]>
   export default index
 }

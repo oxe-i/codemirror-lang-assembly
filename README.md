@@ -88,8 +88,10 @@ The package has four entry points:
     function's body under its label.
   - Indentation with labels at the margin and instructions one unit in.
   - Documentation, in the completion list's side panel and in a hover on the
-    mnemonic: a summary, the operand forms (`r/mN, rN  (N = 8, 16, 32, 64)`)
-    and the flags it changes.
+    mnemonic: the operand forms (`r/mN, rN  (N = 8, 16, 32, 64)`), what the
+    instruction does as pseudo-code (`if CF = 0 and ZF = 0: dest = src`), a
+    note where it helps, and the flags it reads and writes. x87 and AVX-512
+    instructions are completed but not documented.
   - Hovers on registers (`edi` is part of `rdi / edi / di / dil`, holds the
     1st integer argument, and writing it zeroes the upper half of `rdi`), on
     numbers and character constants (`0x41` is `65 · 0b0100_0001 · 'A'`).
@@ -99,13 +101,20 @@ The package has four entry points:
 
   `x86_64Assembly({docs: false})` leaves the documentation and hovers out.
 
-  The instruction documentation is about 100 KB (13 KB compressed). It is not
+  The instruction documentation is about 100 KB (12 KB compressed). It is not
   in the main bundle: it is the package's second entry point,
   `@exercism/codemirror-lang-assembly/x86-64-instructions`, imported when the
   editor first gets focus. A bundler that splits code, as esbuild does on the
-  Exercism website, gives it a chunk of its own. The operand forms are
-  generated from NASM's instruction table by `tools/x86-index/build.mjs`; the
-  summaries are written for this package in `tools/x86-index/descriptions.mjs`.
+  Exercism website, gives it a chunk of its own. `tools/x86-index/build.mjs`
+  generates it from three sources:
+  - the operand forms, from NASM's instruction table (BSD-2-Clause);
+  - the flags, from Intel XED's data files (Apache-2.0), extracted by
+    `tools/x86-index/xed.mjs` into `xed-flags.json`, and checked against it by
+    `test/x86-64-flags.test.ts`;
+  - the pseudo-code and notes, written for this package in
+    `tools/x86-index/descriptions.mjs`: by hand for the general-purpose
+    instructions, from templates for the families (`jcc`, `cmovcc`,
+    `setcc`, packed integer and floating-point arithmetic, FMA).
 
 - `arm64Assembly()` is the support for AArch64 in GNU assembler syntax, as
   used on Exercism's ARM64 Assembly track. It offers:

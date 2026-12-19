@@ -8,9 +8,10 @@ import {Completion} from "@codemirror/autocomplete"
 // the main bundle: it is its own entry point, imported the first time it is
 // needed. A bundler that splits code gives it its own chunk.
 
-/** One mnemonic's documentation: summary, the flags it changes, and its
- * operand forms separated by newlines. */
-export type InstructionEntry = readonly [summary: string, flags: string, forms: string]
+/** One mnemonic's documentation: what it does (pseudo-code, one line per
+ * step), a note for learners, the flags it reads and writes, and its operand
+ * forms. Multi-line fields are separated by newlines. */
+export type InstructionEntry = readonly [effect: string, note: string, flags: string, forms: string]
 
 let index: Record<string, InstructionEntry> | null = null
 let loading: Promise<Record<string, InstructionEntry>> | null = null
@@ -256,7 +257,7 @@ export function debugMacroCompletions(state: EditorState): readonly Completion[]
 // ---------------------------------------------------------------------------
 // Rendering, with DOM nodes only: nothing in the index is read as HTML.
 
-export function renderDoc(title: string, paragraphs: readonly string[], forms: string, flags = ""): HTMLElement {
+export function renderDoc(title: string, paragraphs: readonly string[], forms: string, flags = "", effect = ""): HTMLElement {
   const dom = document.createElement("div")
   dom.className = "cm-asm-doc"
   const head = document.createElement("div")
@@ -275,6 +276,12 @@ export function renderDoc(title: string, paragraphs: readonly string[], forms: s
     pre.textContent = forms
     dom.append(pre)
   }
+  if (effect) {
+    const pre = document.createElement("pre")
+    pre.className = "cm-asm-doc-effect"
+    pre.textContent = effect
+    dom.append(pre)
+  }
   if (flags) {
     const p = document.createElement("p")
     p.className = "cm-asm-doc-flags"
@@ -287,9 +294,24 @@ export function renderDoc(title: string, paragraphs: readonly string[], forms: s
 }
 
 export function renderInstruction(mnemonic: string, entry: InstructionEntry): HTMLElement {
-  const [summary, flags, forms] = entry
-  const lines = forms.split("\n").map((f) => (f == "(no operands)" ? mnemonic : `${mnemonic} ${f}`))
-  return renderDoc(mnemonic, [summary], lines.join("\n"), flags)
+  const [effect, note, flags, forms] = entry
+  const lines = forms ? forms.split("\n").map((f) => (f == "(no operands)" ? mnemonic : `${mnemonic} ${f}`)) : [mnemonic]
+  const dom = renderDoc("", [], lines.join("\n"), "", effect)
+  dom.firstChild?.remove()
+  if (note) {
+    const p = document.createElement("p")
+    p.textContent = note
+    dom.append(p)
+  }
+  if (flags) {
+    const p = document.createElement("p")
+    p.className = "cm-asm-doc-flags"
+    const b = document.createElement("strong")
+    b.textContent = "Flags: "
+    p.append(b, flags)
+    dom.append(p)
+  }
+  return dom
 }
 
 /** Adds the documentation panel to the mnemonics in a completion list. */
@@ -384,6 +406,8 @@ export const docTheme = EditorView.baseTheme({
   },
   ".cm-asm-doc-title": {fontFamily: "monospace", fontWeight: "bold", paddingBottom: "2px"},
   ".cm-asm-doc p": {margin: "4px 0"},
-  ".cm-asm-doc-forms": {margin: "4px 0", fontFamily: "monospace", whiteSpace: "pre", maxHeight: "12em", overflowY: "auto"},
+  ".cm-asm-doc-forms": {margin: "4px 0", fontFamily: "monospace", fontWeight: "bold", whiteSpace: "pre", maxHeight: "12em", overflowY: "auto"},
+  ".cm-asm-doc-effect": {margin: "6px 0", fontFamily: "monospace", whiteSpace: "pre-wrap"},
+  ".cm-asm-doc-flags": {whiteSpace: "pre-line"},
   ".cm-completionInfo .cm-asm-doc": {padding: "0", maxHeight: "none"}
 })

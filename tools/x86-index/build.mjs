@@ -1,6 +1,7 @@
 // Builds src/data/x86-64-instructions.js, the documentation that completion
-// and hovers show for each x86-64 mnemonic: a one-line summary, the flags it
-// changes and its operand forms.
+// and hovers show for each x86-64 mnemonic: its operand forms, what it does
+// (pseudo-code), a note for learners, and the flags it reads and writes.
+// x87 and AVX-512 are left out.
 //
 // The operand forms are read from NASM's instruction table, x86/insns.dat
 // (BSD-2-Clause). The format of that file changed after 2.16 to use templates,
@@ -9,12 +10,15 @@
 //   curl -O https://raw.githubusercontent.com/netwide-assembler/nasm/nasm-2.16.03/x86/insns.dat
 //   node tools/x86-index/build.mjs insns.dat
 //
-// The summaries and flags are in descriptions.mjs, written for this package.
+// The effects and notes are in descriptions.mjs, written for this package.
+// The flags come from Intel XED, through xed-flags.json (see xed.mjs and
+// flags.mjs); the test in test/x86-64-flags.test.ts checks them against it.
 
 import {readFileSync, writeFileSync, mkdirSync} from "node:fs"
 import {dirname, join} from "node:path"
 import {fileURLToPath} from "node:url"
-import {GENERAL, X87, conditional, describeVector} from "./descriptions.mjs"
+import {GENERAL, conditional, describeVector} from "./descriptions.mjs"
+import {flagsFor, describeFlags, EXCLUDED} from "./flags.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
 const insnsPath = process.argv[2]
@@ -36,7 +40,9 @@ function readMnemonics() {
 // Flags that mark a line of insns.dat as not available to a 64-bit program,
 // a duplicate kept for the disassembler, or not shipped by Intel or AMD today.
 // (FUTURE only means "newer than the Pentium 4" in this table, so it stays.)
-const SKIP = /\b(NOLONG|ND|UNDOC|OBSOLETE|CYRIX|3DNOW|SSE5|PRIV)\b/
+// AVX-512 forms (zmm, mask registers) are left out on purpose: the track
+// doesn't teach AVX-512.
+const SKIP = /\b(NOLONG|ND|UNDOC|OBSOLETE|CYRIX|3DNOW|SSE5|PRIV|AVX512\w*)\b/
 
 function operand(raw) {
   const op = raw.replace(/\*$/, "").split("|")[0]
@@ -52,7 +58,7 @@ function operand(raw) {
   if ((m = /^(imm|sbyte\w*|udword|sdword)(\d*)$/.exec(op))) return m[1] == "imm" ? "imm" + m[2] : "imm"
   if ((m = /^(xmm|ymm|zmm|mmx|k)reg$/.exec(op))) return m[1] == "mmx" ? "mm" : m[1]
   if ((m = /^krm(\d+)$/.exec(op))) return "k/m" + m[1]
-  if ((m = /^(xmm|ymm|zmm|mmx|k)rm(\d*)$/.exec(op))) return (m[1] == "mmx" ? "mm" : m[1]) + "/m" + (m[2] || (m[1] == "mmx" ? "64" : ""))
+  if ((m = /^(xmm|ymm|zmm|mmx|k)rm(\d*)$/.exec(op))) return (m[1] == "mmx" ? "mm" : m[1]) + "/m" + (m[2] || {mmx: "64", xmm: "128", ymm: "256", zmm: "512"}[m[1]] || "")
   if ((m = /^kreg(\d+)$/.exec(op))) return "k"
   if ((m = /^([xyz])mem(\d+)$/.exec(op))) return `vm${m[2]}${m[1]}`
   if (op == "xmm0") return "xmm0"
@@ -172,13 +178,30 @@ function readForms(path) {
 function parseDescriptions(text) {
   const out = {}
   for (const line of text.split("\n")) {
-    const m = /^([\w]+): (.*?)(?: \| (.*))?$/.exec(line)
+    const m = /^(\w+): (.*?)(?: \|\| (.*))?$/.exec(line)
     if (m) out[m[1]] = [m[2], m[3] ?? ""]
   }
   return out
 }
 
-const known = {...parseDescriptions(GENERAL), ...parseDescriptions(X87), ...conditional()}
+// Splits an effect into lines at the `;` that stand outside parentheses.
+function effectLines(effect) {
+  const lines = []
+  let depth = 0, start = 0
+  for (let i = 0; i < effect.length; i++) {
+    const c = effect[i]
+    if (c == "(" || c == "[") depth++
+    else if (c == ")" || c == "]") depth--
+    else if (c == ";" && depth == 0) {
+      lines.push(effect.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  lines.push(effect.slice(start).trim())
+  return lines.filter(Boolean).join("\n")
+}
+
+const known = {...parseDescriptions(GENERAL), ...conditional()}
 const forms = readForms(insnsPath)
 const mnemonics = readMnemonics()
 
@@ -189,22 +212,29 @@ for (const [alias, of] of Object.entries(ALIASES)) forms.set(alias, forms.get(of
 for (const [name, f] of Object.entries(FIXED)) if (!forms.has(name)) forms.set(name, f)
 
 const index = {}
-const missing = {summary: [], forms: []}
+const missing = {effect: [], forms: [], flags: []}
 for (const name of mnemonics) {
-  let [summary, flags] = known[name] ?? [describeVector(name, known), ""]
-  if (!summary) missing.summary.push(name)
+  if (EXCLUDED(name)) continue
   const f = forms.has(name) ? collapse(merge(forms.get(name))) : []
+  const shape = {
+    operands: Math.max(0, ...f.map((x) => (x ? x.split(", ").length : 0))),
+    vectorDest: f.some((x) => /^[xyz]mm/.test(x))
+  }
+  const [effect, note] = known[name] ?? describeVector(name, known, shape) ?? ["", ""]
+  if (!effect) missing.effect.push(name)
   if (!f.length) missing.forms.push(name)
-  // Prefixes have no operand forms of their own in the table.
-  index[name] = [summary ?? "", flags ?? "", f.map((x) => x || "(no operands)").join("\n")]
+  const flags = flagsFor(name)
+  if (flags == null) missing.flags.push(name)
+  index[name] = [effectLines(effect), note, flags == null ? "" : describeFlags(flags), f.map((x) => x || "(no operands)").join("\n")]
 }
 
 mkdirSync(join(root, "src/data"), {recursive: true})
 const header = `// Generated by tools/x86-index/build.mjs. Do not edit.
-// Operand forms from NASM's x86/insns.dat (BSD-2-Clause, see NOTICE).
-// Each entry is [summary, flags changed, operand forms separated by newlines].
+// Operand forms from NASM's x86/insns.dat (BSD-2-Clause), flags from Intel
+// XED (Apache-2.0); see NOTICE. Each entry is [effect, note, flags, operand
+// forms], with lines separated by newlines.
 `
 writeFileSync(join(root, "src/data/x86-64-instructions.js"), header + "export default " + JSON.stringify(index) + "\n")
-console.log(`${mnemonics.length} mnemonics`)
-console.log(`without a summary (${missing.summary.length}): ${missing.summary.join(" ")}`)
-console.log(`without operand forms (${missing.forms.length}): ${missing.forms.join(" ")}`)
+console.log(`${Object.keys(index).length} of ${mnemonics.length} mnemonics (x87 and AVX-512 left out)`)
+for (const [what, list] of Object.entries(missing)) console.log(`without ${what} (${list.length}): ${list.join(" ")}`)
+if (missing.effect.length || missing.flags.length) process.exit(1)
