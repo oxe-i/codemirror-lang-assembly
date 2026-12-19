@@ -110,7 +110,8 @@ The package has four entry points:
   - the operand forms, from NASM's instruction table (BSD-2-Clause);
   - the flags, from Intel XED's data files (Apache-2.0), extracted by
     `tools/x86-index/xed.mjs` into `xed-flags.json`, and checked against it by
-    `test/x86-64-flags.test.ts`;
+    `test/x86-64-flags.test.ts`, except where XED disagrees with the Intel
+    SDM (`OVERRIDES` in `tools/x86-index/flags.mjs`: `blsi`, `bextr`);
   - the pseudo-code and notes, written for this package in
     `tools/x86-index/descriptions.mjs`: by hand for the general-purpose
     instructions, from templates for the families (`jcc`, `cmovcc`,

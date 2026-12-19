@@ -1,6 +1,7 @@
 // Checks the instruction index against Intel XED's flag data
 // (tools/x86-index/xed-flags.json): every flags line is what XED says, and
 // every flag an effect line tests is one XED says the instruction reads.
+// A few classes use the Intel SDM instead (OVERRIDES in flags.mjs).
 import {test} from "node:test"
 import assert from "node:assert"
 import {loadInstructionIndex} from "../dist/index.js"
@@ -38,4 +39,10 @@ test("instructions that only test the flags say they change none", async () => {
   for (const name of ["jnz", "cmovge", "setb", "jrcxz"]) assert.match(index[name][2], /changes none|^none$/, name)
   assert.equal(index.inc[2], "writes OF SF ZF AF PF")
   assert.ok(EXCLUDED("fadd") && EXCLUDED("kmovw") && !EXCLUDED("add"))
+})
+
+test("the SDM's flags win where XED disagrees", async () => {
+  const index = await loadInstructionIndex()
+  assert.equal(index.blsi[2], "writes SF ZF CF; clears OF; leaves AF PF undefined")
+  assert.equal(index.bextr[2], "writes ZF; clears OF CF; leaves SF AF PF undefined")
 })

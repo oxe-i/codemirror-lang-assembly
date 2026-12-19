@@ -40,6 +40,17 @@ const CLASSES = {
 // also stop on ZF.
 const PREFIXES = {rep: {}, lock: {}, repe: {zf: ["tst"]}, repz: {zf: ["tst"]}, repne: {zf: ["tst"]}, repnz: {zf: ["tst"]}}
 
+// Where XED's data disagrees with the Intel SDM, the SDM wins. Each entry
+// replaces XED's flags for that class.
+//   BLSI: "CF is set if the source is not zero" (XED says cleared).
+//   BEXTR: "ZF is updated ... AF, SF, and PF are undefined. All other flags
+//   are cleared" (XED leaves CF and OF undefined).
+export const OVERRIDES = {
+  BLSI: {of: ["0"], sf: ["mod"], zf: ["mod"], af: ["u"], pf: ["u"], cf: ["mod"]},
+  BEXTR: {of: ["0"], sf: ["u"], zf: ["mod"], af: ["u"], pf: ["u"], cf: ["0"]}
+}
+const flagsOf = (c) => OVERRIDES[c] ?? XED[c]
+
 function classes(name) {
   if (CLASSES[name]) return CLASSES[name]
   // cmpeqps and the like are NASM's spellings of cmpps with a predicate.
@@ -60,7 +71,7 @@ export function flagsFor(name) {
   const found = classes(name).filter((c) => XED[c])
   if (!found.length) return null
   // movsd and cmpsd: the second class is the string instruction.
-  return found.map((c, i) => [i == 0 ? "" : "string form", XED[c]])
+  return found.map((c, i) => [i == 0 ? "" : "string form", flagsOf(c)])
 }
 
 const ORDER = ["of", "sf", "zf", "af", "pf", "cf", "df", "if"]
