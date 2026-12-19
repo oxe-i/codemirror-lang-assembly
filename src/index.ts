@@ -23,3 +23,12 @@ export {
   mipsLayout,
   snippets as mipsSnippets
 } from "./mips.js"
+export {
+  x86_64Hover,
+  x86_64DocAt,
+  registerDoc,
+  parseNasmInteger,
+  describeInteger,
+  loadInstructionIndex,
+  DEBUG_MACROS
+} from "./x86-64-docs.js"

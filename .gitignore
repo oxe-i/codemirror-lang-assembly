@@ -9,3 +9,4 @@ src/parser.terms.js
 test/*.js
 
 *.tgz
+demo/dist/

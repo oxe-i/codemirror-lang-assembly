@@ -87,6 +87,34 @@ The package has four entry points:
   - Folding of `%macro`, `%rep`, `%if`, `struc` and `istruc` blocks, and of a
     function's body under its label.
   - Indentation with labels at the margin and instructions one unit in.
+  - Documentation, in the completion list's side panel and in a hover on the
+    mnemonic: the operand forms (`r/mN, rN  (N = 8, 16, 32, 64)`), what the
+    instruction does as pseudo-code (`if CF = 0 and ZF = 0: dest = src`), a
+    note where it helps, and the flags it reads and writes. x87 and AVX-512
+    instructions are completed but not documented.
+  - Hovers on registers (`edi` is part of `rdi / edi / di / dil`, holds the
+    1st integer argument, and writing it zeroes the upper half of `rdi`), on
+    numbers and character constants (`0x41` is `65 · 0b0100_0001 · 'A'`).
+  - The macros of the track's `debug.mac` (`debugd64`, `debugs`,
+    `debug_flag`, ...), with their documentation, once the file has
+    `%include "debug.mac"`.
+
+  `x86_64Assembly({docs: false})` leaves the documentation and hovers out.
+
+  The instruction documentation is about 100 KB (12 KB compressed). It is not
+  in the main bundle: it is the package's second entry point,
+  `@exercism/codemirror-lang-assembly/x86-64-instructions`, imported when the
+  editor first gets focus. A bundler that splits code, as esbuild does on the
+  Exercism website, gives it a chunk of its own. `tools/x86-index/build.mjs`
+  generates it from three sources:
+  - the operand forms, from NASM's instruction table (BSD-2-Clause);
+  - the flags, from Intel XED's data files (Apache-2.0), extracted by
+    `tools/x86-index/xed.mjs` into `xed-flags.json`, and checked against it by
+    `test/x86-64-flags.test.ts`;
+  - the pseudo-code and notes, written for this package in
+    `tools/x86-index/descriptions.mjs`: by hand for the general-purpose
+    instructions, from templates for the families (`jcc`, `cmovcc`,
+    `setcc`, packed integer and floating-point arithmetic, FMA).
 
 - `arm64Assembly()` is the support for AArch64 in GNU assembler syntax, as
   used on Exercism's ARM64 Assembly track. It offers:
@@ -315,6 +343,25 @@ To add another one, such as RISC-V:
    own words. For a GNU assembler dialect, pass `labels: "gas"` to both, and
    the comment markers to the layout as `lineComments`.
 4. Export it from `src/index.ts`, and add a test file in `test/`.
+
+## Trying it in an Exercism-like editor
+
+`demo/` is a page shaped like the exercise editor on exercism.org: the
+instructions and tests on the left, the editor on the right, and a Run Tests
+button that runs the x86-64 track's real test runner on the code and shows
+its results. It needs checkouts of
+[the track](https://github.com/exercism/x86-64-assembly) and
+[its test runner](https://github.com/exercism/x86-64-assembly-test-runner):
+
+```
+npm run demo -- --track ../x86-64-assembly --runner ../x86-64-assembly-test-runner
+```
+
+The runner needs nasm, gcc, make and python3. Pass `--docker` in place of
+`--runner` to run the runner's Docker image instead, with no network. The
+page opens on http://localhost:8080/ (`--port` to change it), keeps each
+exercise's code in the browser, and shows how large the instruction index
+was when it loaded. Tests that run longer than 20 seconds are stopped.
 
 ## Building and testing
 

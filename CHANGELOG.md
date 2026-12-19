@@ -1,3 +1,11 @@
+## Unreleased
+
+`x86_64Assembly()` documents what it completes. Mnemonics show a summary,
+their operand forms and the flags they change, in the completion panel and in
+a hover. Registers, numbers and character constants have hovers too. The
+macros of `debug.mac` are offered once the file includes it. The instruction
+documentation loads on its own, the first time the editor gets focus.
+
 ## 1.0.1
 
 The README is restructured. This release is the first published from GitHub Actions, with npm provenance.
