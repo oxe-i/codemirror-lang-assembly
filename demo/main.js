@@ -1,6 +1,7 @@
 import {EditorView, basicSetup} from "codemirror"
 import {Compartment} from "@codemirror/state"
-import {indentUnit} from "@codemirror/language"
+import {indentUnit, syntaxHighlighting, defaultHighlightStyle} from "@codemirror/language"
+import {oneDark} from "@codemirror/theme-one-dark"
 import {keymap} from "@codemirror/view"
 import {indentWithTab} from "@codemirror/commands"
 import {x86_64Assembly} from "@exercism/codemirror-lang-assembly"
@@ -72,7 +73,23 @@ function renderMarkdown(md, into) {
   }
 }
 
-// --- Editor
+// --- Editor. As on exercism.org: the default highlighting in the light theme,
+// One Dark in the dark one, inside the editor page's own colours.
+const dark = () => {
+  const t = document.documentElement.dataset.theme
+  return t ? t == "dark" : matchMedia("(prefers-color-scheme: dark)").matches
+}
+const highlight = () => (dark() ? oneDark : syntaxHighlighting(defaultHighlightStyle))
+const exercismEditor = EditorView.theme({
+  "&": {backgroundColor: "var(--bgB)"},
+  ".cm-scroller": {fontFamily: '"Source Code Pro", monospace', fontSize: "15px", lineHeight: "1.6"},
+  ".cm-gutters": {backgroundColor: "var(--bgB)", borderColor: "var(--border7)"},
+  ".cm-lineNumbers .cm-gutterElement": {color: "var(--text7)", minWidth: "3rem", textAlign: "end"},
+  ".cm-activeLine, .cm-activeLineGutter": {backgroundColor: "light-dark(#e1ebff88, #302b4288)"},
+  ".cm-cursor": {borderLeftColor: "light-dark(#130B43, #F7B000)"},
+  "&.cm-focused": {outline: "none"}
+})
+const theme = new Compartment()
 const language = new Compartment()
 const view = new EditorView({
   parent: $("editor"),
@@ -80,6 +97,8 @@ const view = new EditorView({
     basicSetup,
     keymap.of([indentWithTab]),
     indentUnit.of("    "),
+    exercismEditor,
+    theme.of(highlight()),
     language.of(x86_64Assembly()),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && current) store.set("x86-demo:" + current.slug, u.state.doc.toString())
@@ -87,6 +106,10 @@ const view = new EditorView({
   ]
 })
 window.view = view
+
+const retheme = () => view.dispatch({effects: theme.reconfigure(highlight())})
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme)
+new MutationObserver(retheme).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]})
 
 $("docs").addEventListener("change", (e) => {
   view.dispatch({effects: language.reconfigure(x86_64Assembly({docs: e.target.checked}))})
@@ -146,30 +169,42 @@ function el(tag, cls, text) {
 function showResults(r) {
   const box = $("results")
   box.textContent = ""
+  $("summary").textContent = ""
+  const passed = r.status == "pass"
+  const progress = el("div", "progress" + (passed ? " passed" : ""))
+  const bar = el("div")
+  const count = r.tests.filter((t) => t.status == "pass").length
+  bar.style.width = r.tests.length ? `${(100 * count) / r.tests.length}%` : "0"
+  progress.append(bar)
+  const failed = r.tests.length - count
+  const status = el("div", "status" + (passed ? " passed" : ""))
+  status.append(el("span", "dot"), el("span", null,
+    r.status == "error" ? "An error occurred" : passed ? "All tests passed" : `${failed} test${failed == 1 ? "" : "s"} failed`))
+  box.append(progress, status)
   if (r.status == "error") {
-    $("summary").textContent = "An error occurred while running your tests"
     const err = el("div", "error")
-    err.append(el("h4", null, "Error"), el("pre", null, r.message ?? ""))
+    err.append(el("h3", null, "We received the following error when we ran your code:"), el("pre", null, r.message ?? ""))
     box.append(err)
     return
   }
-  const failed = r.tests.filter((t) => t.status != "pass").length
-  $("summary").textContent = failed
-    ? `${failed} test${failed == 1 ? "" : "s"} failed, ${r.tests.length - failed} passed`
-    : `All ${r.tests.length} tests passed`
+  const list = el("div", "list")
   r.tests.forEach((t, i) => {
-    const d = el("details", t.status == "pass" ? "pass" : "fail")
-    if (t.status != "pass" && !box.querySelector("details[open]")) d.open = true
+    const ok = t.status == "pass"
+    const d = el("details", ok ? "pass" : "fail")
+    if (!ok && !list.querySelector("details[open]")) d.open = true
     const s = el("summary")
-    s.append(el("span", "dot"), el("span", "label", `Test ${i + 1}`), el("span", "name", t.name))
-    d.append(s)
-    const body = el("div")
-    if (t.message) body.append(el("h4", null, "Test failure"), el("pre", null, t.message))
-    if (t.output) body.append(el("h4", null, "Your output"), el("pre", null, t.output))
-    if (!t.message && !t.output) body.append(el("p", "note", "Passed."))
-    d.append(body)
-    box.append(d)
+    const st = el("span", "st")
+    st.append(el("span", "dot"), el("span", null, ok ? "Passed" : "Failed"))
+    const info = el("div")
+    info.append(el("div", "idx", `Test ${i + 1}`), el("div", "name", t.name))
+    s.append(st, info)
+    const ex = el("div", "ex")
+    if (t.message) ex.append(el("h3", null, "Test failure"), el("pre", null, t.message))
+    if (t.output) ex.append(el("h3", null, "Your output"), el("pre", null, t.output))
+    d.append(s, ex)
+    list.append(d)
   })
+  box.append(list)
   if (r.ms != null) box.append(el("p", "note", `Ran in ${(r.ms / 1000).toFixed(1)} s.`))
 }
 
@@ -188,7 +223,8 @@ $("run").addEventListener("click", async () => {
   } catch {
     $("summary").textContent = "Tests can't run here"
     const note = el("div", "error")
-    note.append(el("p", null, "This page has no test runner behind it. Run the demo locally to run the real x86-64 test runner on your code:"),
+    note.style.paddingTop = "16px"
+    note.append(el("h3", null, "This page has no test runner behind it. Run the demo locally to run the real x86-64 test runner on your code:"),
       el("pre", null, "npm run demo -- --track ../x86-64-assembly --runner ../x86-64-assembly-test-runner"))
     $("results").append(note)
   } finally {
