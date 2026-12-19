@@ -335,6 +335,25 @@ To add another one, such as RISC-V:
    the comment markers to the layout as `lineComments`.
 4. Export it from `src/index.ts`, and add a test file in `test/`.
 
+## Trying it in an Exercism-like editor
+
+`demo/` is a page shaped like the exercise editor on exercism.org: the
+instructions and tests on the left, the editor on the right, and a Run Tests
+button that runs the x86-64 track's real test runner on the code and shows
+its results. It needs checkouts of
+[the track](https://github.com/exercism/x86-64-assembly) and
+[its test runner](https://github.com/exercism/x86-64-assembly-test-runner):
+
+```
+npm run demo -- --track ../x86-64-assembly --runner ../x86-64-assembly-test-runner
+```
+
+The runner needs nasm, gcc, make and python3. Pass `--docker` in place of
+`--runner` to run the runner's Docker image instead, with no network. The
+page opens on http://localhost:8080/ (`--port` to change it), keeps each
+exercise's code in the browser, and shows how large the instruction index
+was when it loaded. Tests that run longer than 20 seconds are stopped.
+
 ## Building and testing
 
 ```

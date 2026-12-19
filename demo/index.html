@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>x86-64 editor prototype</title>
+<meta name="claude:search" content="A mock of an online coding-exercise editor for x86-64 NASM assembly: instructions and tests on the left, a CodeMirror editor with hovers and documented completion on the right, and a Run tests button that shows per-test results like a test runner. Used to try a CodeMirror language package in context.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f3fa,#16151d);--panel:light-dark(#fff,#1f1e29);--ink:light-dark(#130b43,#ecebf5);--mute:light-dark(#5c5589,#a9a6c4);--line:light-dark(#e1def0,#34324a);--accent:#604fcd;--pass:light-dark(#2e8c70,#59d2ae);--fail:light-dark(#d03b3b,#ff7b7b);--soft:light-dark(#f0eefb,#2a2838)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;font-weight:600}
+select,button{font:inherit;min-height:40px;border-radius:8px}
+select{padding:0 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);max-width:260px}
+label{display:flex;gap:6px;align-items:center;cursor:pointer;min-height:40px}
+#index{color:var(--mute);font-size:13px;margin-left:auto}
+.split{flex:1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);min-height:0}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(420px,auto)}}
+.side,.main{display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+.side{border-right:1px solid var(--line)}
+.tabs{display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;color:var(--mute);padding:0 12px;border-radius:0;border-bottom:2px solid transparent;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.pane{flex:1;overflow:auto;padding:16px 20px}
+.pane[hidden]{display:none}
+.md h1,.md h2,.md h3{line-height:1.2;margin:18px 0 8px}.md h1{font-size:22px}.md h2{font-size:18px}.md h3{font-size:16px}
+.md p,.md li{max-width:72ch}
+.md pre,#tests-code{background:var(--soft);padding:10px 12px;border-radius:8px;overflow:auto;font-size:13px}
+.md table{border-collapse:collapse;margin:8px 0}.md td{border:1px solid var(--line);padding:4px 10px}.md tr:first-child td{font-weight:600}
+.md code{font-size:13px;background:var(--soft);padding:1px 4px;border-radius:4px}.md pre code{padding:0;background:none}
+#tests-code{margin:0;white-space:pre}
+.file{display:flex;align-items:center;padding:0 12px;border-bottom:1px solid var(--line);min-height:40px;font:13px monospace;color:var(--mute)}
+#editor{flex:1;min-height:0;overflow:hidden}
+#editor .cm-editor{height:100%}
+.bar{display:flex;align-items:center;gap:12px;padding:10px 12px;border-top:1px solid var(--line)}
+#run{background:var(--accent);color:#fff;border:0;padding:0 18px;font-weight:600;cursor:pointer}
+#run:disabled{opacity:.6;cursor:wait}
+#reset{background:none;border:1px solid var(--line);color:var(--ink);padding:0 14px;cursor:pointer}
+#summary{font-weight:600}
+#results{max-height:45%;overflow:auto;border-top:1px solid var(--line);padding:8px 12px}
+#results:empty{display:none}
+details{border:1px solid var(--line);border-radius:8px;margin:6px 0;background:var(--panel)}
+summary{display:flex;gap:10px;align-items:center;padding:8px 12px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}.pass .dot{background:var(--pass)}.fail .dot{background:var(--fail)}
+.label{color:var(--mute);font-size:13px;flex:none}
+.name{font-family:monospace;font-size:13px;overflow-wrap:anywhere}
+details>div{padding:0 12px 10px}
+details h4{margin:8px 0 4px;font-size:13px;color:var(--mute);font-weight:600}
+details pre,.error pre{margin:0;background:var(--soft);padding:8px 10px;border-radius:6px;white-space:pre-wrap;font-size:13px}
+.error{border:1px solid var(--fail);border-radius:8px;padding:10px 12px;margin:6px 0}
+.note{color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>x86-64 Assembly</h1>
+<select id="exercise" aria-label="Exercise"></select>
+<label><input type="checkbox" id="docs" checked> Docs and hovers</label>
+<span id="index">Instruction index: not loaded yet</span>
+</header>
+<div class="split">
+<section class="side">
+<div class="tabs" role="tablist">
+<button role="tab" aria-selected="true" data-pane="instructions">Instructions</button>
+<button role="tab" aria-selected="false" data-pane="tests">Tests</button>
+</div>
+<div class="pane md" id="instructions"></div>
+<div class="pane" id="tests" hidden><pre id="tests-code"></pre></div>
+</section>
+<section class="main">
+<div class="file" id="filename"></div>
+<div id="editor"></div>
+<div class="bar">
+<button id="run">Run Tests</button>
+<button id="reset">Reset</button>
+<span id="summary"></span>
+</div>
+<div id="results"></div>
+</section>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
